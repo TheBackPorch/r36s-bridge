@@ -27,77 +27,48 @@ def pool(strings: list[str]) -> bytes:
     ob = b"".join(struct.pack("<I", o) for o in offs)
     sb = p4(b"".join(ents))
     body = ob + sb
-    return p4(struct.pack("<HHIIIIIII", 1, 28, 28 + len(body), len(strings), 0, 0x0100, 28 + len(ob), 0, 0) + body)
-    def st(self, ns, nm, attrs):
-        enc = []
-        for ans, anm, (k, val, rs) in attrs:
-            if k == TYPE_STR: vt, vd = TYPE_STR, self.s(str(val))
-            elif k == TYPE_BOOL: vt, vd = TYPE_BOOL, 0xFFFFFFFF if val else 0
-            elif k == TYPE_REF: vt, vd = TYPE_REF, int(val) & 0xFFFFFFFF
-            else: vt, vd = TYPE_INT, int(val) & 0xFFFFFFFF
-            enc.append((self.s(ans) if ans else -1, self.s(anm), self.s(rs) if rs is not None else -1, vt, vd))
-        enc = []
-        for ans, anm, (k, val, rs) in attrs:
-            if k == TYPE_STR: vt, vd = TYPE_STR, self.s(str(val))
-            elif k == TYPE_BOOL: vt, vd = TYPE_BOOL, 0xFFFFFFFF if val else 0
-            elif k == TYPE_REF: vt, vd = TYPE_REF, int(val) & 0xFFFFFFFF
-            else: vt, vd = TYPE_INT, int(val) & 0xFFFFFFFF
-        enc.append((self.s(ans) if ans else -1, self.s(anm), self.s(rs) if rs is not None else -1, vt, vd))
-        self.nodes.append(("st", self.s(ns) if ns else -1, self.s(nm), enc))
-    def en(self, ns, nm): self.nodes.append(("en", self.s(ns) if ns else -1, self.s(nm)))
+    return p4(struct.pack("<HHIIIIIII", 1, 32, 32 + len(body), len(strings), 0, 0, 32 + len(ob), 0, 0) + body)
 class Axml:
     def __init__(self):
         self.s_list, self.s_map, self.nodes = [], {}, []
-
     def s(self, v: str) -> int:
         if v not in self.s_map:
-            self.s_map[v] = len(self.s_list)
-            self.s_list.append(v)
+            self.s_map[v] = len(self.s_list); self.s_list.append(v)
         return self.s_map[v]
-
     def ns_start(self, prefix, uri):
-        self.nodes.append(("ns_start", self.s(prefix), self.s(uri), 0))
-
+        self.nodes.append(("ns_start", self.s(prefix) if prefix else -1, self.s(uri) if uri else -1))
     def ns_end(self, prefix, uri):
-    	self.nodes.append(("ns_end", self.s(prefix), self.s(uri), 0))
-
+        self.nodes.append(("ns_end", self.s(prefix) if prefix else -1, self.s(uri) if uri else -1))
     def st(self, ns, nm, attrs):
-    	enc = []
-    	for ans, anm, (k, val, rs) in attrs:
-    		if k == TYPE_STR:
-    			vt, vd = TYPE_STR, self.s(str(val))
-    		elif k == TYPE_BOOL:
-    			vt, vd = TYPE_BOOL, 0xFFFFFFFF if val else 0
-    		elif k == TYPE_REF:
-    			vt, vd = TYPE_REF, int(val) & 0xFFFFFFFF
-    		else:
-    			vt, vd = TYPE_INT, int(val) & 0xFFFFFFFF
-    		enc.append((self.s(ans) if ans else -1, self.s(anm), self.s(rs) if rs is not None else -1, vt, vd))
-    	self.nodes.append(("st", self.s(ns) if ns else -1, self.s(nm), enc))
-
+        enc = []
+        for ans, anm, (k, val, rs) in attrs:
+            if k == TYPE_STR: vt, vd = TYPE_STR, self.s(str(val))
+            elif k == TYPE_BOOL: vt, vd = TYPE_BOOL, 0xFFFFFFFF if val else 0
+            elif k == TYPE_REF: vt, vd = TYPE_REF, int(val) & 0xFFFFFFFF
+            else: vt, vd = TYPE_INT, int(val) & 0xFFFFFFFF
+            sv = vd if k == TYPE_STR else -1
+            enc.append((self.s(ans) if ans else -1, self.s(anm), sv, vt, vd - 0x100000000 if vd > 0x7FFFFFFF else vd))
+        self.nodes.append(("st", self.s(ns) if ns else -1, self.s(nm), enc))
     def en(self, ns, nm):
-    	self.nodes.append(("en", self.s(ns) if ns else -1, self.s(nm)))
-
+        self.nodes.append(("en", self.s(ns) if ns else -1, self.s(nm)))
     def build(self) -> bytes:
-    	sp = pool(self.s_list)
-    	rids = [ATTR_IDS.get(sv, 0) for sv in self.s_list]
-    	rb = p4(b"".join(struct.pack("<I", r) for r in rids))
-    	body = bytearray(sp + struct.pack("<HHI", 0x0180, 8, 8 + len(rb)) + rb)
-    	for n in self.nodes:
-    		if n[0] == "ns_start":
-    			body += p4(struct.pack("<HHiiii", 0x0100, 16, 24, 1, n[1], n[2]))
-    		elif n[0] == "ns_end":
-    			body += p4(struct.pack("<HHiiii", 0x0101, 16, 24, 1, n[1], n[2]))
-    		elif n[0] == "st":
-    			ab = b"".join(struct.pack("<iiiBBHi", a[0], a[1], a[2], 8, 0, a[3], a[4] - 0x100000000 if a[4] > 0x7FFFFFFF else a[4]) for a in n[3])
-    			body += p4(struct.pack("<HHiiiiiHHHHHH", 0x0102, 16, 36 + len(ab), 1, -1, n[1], n[2], 20, 20, len(n[3]), 0, 0, 0) + ab)
-    		else:
-    			body += p4(struct.pack("<HHiiii", 0x0103, 16, 24, -1, n[1], n[2]))
-    	b = p4(bytes(body)); return struct.pack("<HHI", 3, 8, 8 + len(b)) + b
-
+        sp = pool(self.s_list)
+        rids = [ATTR_IDS.get(sv, 0) for sv in self.s_list]
+        rb = p4(b"".join(struct.pack("<I", r) for r in rids))
+        body = bytearray(sp + struct.pack("<HHI", 0x0180, 8, 8 + len(rb)) + rb)
+        for n in self.nodes:
+            k = n[0]
+            if k == "ns_start": body += p4(struct.pack("<HHIiiII", 0x0100, 16, 24, 0, -1, n[1], n[2]))
+            elif k == "ns_end": body += p4(struct.pack("<HHIiiII", 0x0101, 16, 24, 0, -1, n[1], n[2]))
+            elif k == "st":
+                ab = b"".join(struct.pack("<iiiHBBi", a[0], a[1], a[2], 8, 0, a[3], a[4]) for a in n[3])
+                body += p4(struct.pack("<HHiiiiiHHHHHH", 0x0102, 16, 36 + len(ab), 1, -1, n[1], n[2], 20, 20, len(n[3]), 0, 0, 0) + ab)
+            else: body += p4(struct.pack("<HHIiiii", 0x0103, 16, 24, 0, -1, n[1], n[2]))
+        b = p4(bytes(body))
+        return struct.pack("<HHI", 3, 8, 8 + len(b)) + b
 def tchunk(tid: int, vt: int, vd: int) -> bytes:
     ts = p4(struct.pack("<HHIBBIII", 0x0202, 16, 20, tid, 0, 0, 1, 0))
-    tb = struct.pack("<IHHIIBBi", 0, 8, 0, 0, 8, 0, vt, vd)
+    tb = struct.pack("<IHHIiBBi", 8, 0, 0, 8, 0, vt, vd, 0)[:16]
     return ts + p4(struct.pack("<HHIBBHII64s", 0x0201, 84, 84 + len(tb), 1, 0, 0, 1, 88, b"\x00" * 64) + tb)
 
 def arsc() -> bytes:
@@ -106,7 +77,7 @@ def arsc() -> bytes:
     pb = tp + kp + tchunk(1, TYPE_STR, 0) + tchunk(2, TYPE_STR, 0)
     pc = p4(struct.pack("<HHI256sIIIIII", 0x0200, 288, 288 + len(pb), pnb, 0x7F, 288, 2, 288 + len(tp), 2, 0) + pb)
     tb = vp + pc
-    return p4(struct.pack("<HHII", 2, 12, 12 + len(tb), 1) + tb)
+    return p4(struct.pack("<HHII", 1, 12, 12 + len(tb), 1) + tb)
 
 def manifest_xml() -> bytes:
     a = Axml()
@@ -138,7 +109,14 @@ def main():
     with zipfile.ZipFile(OUT_APK, "w", compression=zipfile.ZIP_DEFLATED) as zf:
         zf.writestr("AndroidManifest.xml", manifest_xml())
         zf.writestr("res/xml/service_config.xml", cfg_xml())
-        zf.writestr("resources.arsc", arsc(), compress_type=zipfile.ZIP_STORED)
+        arsc_bytes = arsc()
+        zi = zipfile.ZipInfo("resources.arsc")
+        zi.compress_type = zipfile.ZIP_STORED
+        cur_pos = zf.fp.tell()
+        hdr_len = 30 + len(zi.filename.encode("utf-8"))
+        pad = (4 - ((cur_pos + hdr_len) % 4)) % 4
+        zi.extra = b"\x00\x00" + struct.pack("<H", pad) + (b"\x00" * pad)
+        zf.writestr(zi, arsc_bytes)
         if DEX_FILE.exists(): zf.write(DEX_FILE, "classes.dex")
 
 if __name__ == "__main__": main()
