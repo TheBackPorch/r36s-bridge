@@ -59,44 +59,41 @@ class Axml:
         self.nodes.append(("ns_start", self.s(prefix), self.s(uri), 0))
 
     def ns_end(self, prefix, uri):
-        self.nodes.append(("ns_end", self.s(prefix), self.s(uri), 0))
-    def ns_end(self, prefix, uri):
-        self.nodes.append(("ns_end", self.s(prefix), self.s(uri), 0))
-
+    	self.nodes.append(("ns_end", self.s(prefix), self.s(uri), 0))
 
     def st(self, ns, nm, attrs):
-        enc = []
-        for ans, anm, (k, val, rs) in attrs:
-            if k == TYPE_STR:
-                vt, vd = TYPE_STR, self.s(str(val))
-            elif k == TYPE_BOOL:
-                vt, vd = TYPE_BOOL, 0xFFFFFFFF if val else 0
-            elif k == TYPE_REF:
-                vt, vd = TYPE_REF, int(val) & 0xFFFFFFFF
-            else:
-                vt, vd = TYPE_INT, int(val) & 0xFFFFFFFF
-            enc.append((self.s(ans) if ans else -1, self.s(anm), self.s(rs) if rs is not None else -1, vt, vd))
-        self.nodes.append(("st", self.s(ns) if ns else -1, self.s(nm), enc))
+    	enc = []
+    	for ans, anm, (k, val, rs) in attrs:
+    		if k == TYPE_STR:
+    			vt, vd = TYPE_STR, self.s(str(val))
+    		elif k == TYPE_BOOL:
+    			vt, vd = TYPE_BOOL, 0xFFFFFFFF if val else 0
+    		elif k == TYPE_REF:
+    			vt, vd = TYPE_REF, int(val) & 0xFFFFFFFF
+    		else:
+    			vt, vd = TYPE_INT, int(val) & 0xFFFFFFFF
+    		enc.append((self.s(ans) if ans else -1, self.s(anm), self.s(rs) if rs is not None else -1, vt, vd))
+    	self.nodes.append(("st", self.s(ns) if ns else -1, self.s(nm), enc))
 
     def en(self, ns, nm):
-        self.nodes.append(("en", self.s(ns) if ns else -1, self.s(nm)))
+    	self.nodes.append(("en", self.s(ns) if ns else -1, self.s(nm)))
 
     def build(self) -> bytes:
-        sp = pool(self.s_list)
-        rids = [ATTR_IDS.get(sv, 0) for sv in self.s_list]
-        rb = p4(b"".join(struct.pack("<I", r) for r in rids))
-        body = bytearray(sp + struct.pack("<HHI", 0x0180, 8, 8 + len(rb)) + rb)
-        for n in self.nodes:
-            if n[0] == "ns_start":
-            if n[0] == "ns_start":
-                body += p4(struct.pack("<HHiiii", 0x0100, 16, 24, 1, n[1], n[2]))
-            elif n[0] == "ns_end":
-                body += p4(struct.pack("<HHiiii", 0x0101, 16, 24, 1, n[1], n[2]))
-                ab = b"".join(struct.pack("<iiiHBBI", a[0], a[1], a[2], 8, 0, a[3], a[4]) for a in n[3])
-                body += p4(struct.pack("<HHiiiiiHHHHHH", 0x0102, 16, 36 + len(ab), 1, -1, n[1], n[2], 20, 20, len(n[3]), 0, 0, 0) + ab)
-            else:
-                body += p4(struct.pack("<HHiiiii", 0x0103, 16, 24, 1, -1, n[1], n[2]))
-        b = p4(bytes(body)); return struct.pack("<HHI", 3, 8, 8 + len(b)) + b
+    	sp = pool(self.s_list)
+    	rids = [ATTR_IDS.get(sv, 0) for sv in self.s_list]
+    	rb = p4(b"".join(struct.pack("<I", r) for r in rids))
+    	body = bytearray(sp + struct.pack("<HHI", 0x0180, 8, 8 + len(rb)) + rb)
+    	for n in self.nodes:
+    		if n[0] == "ns_start":
+    			body += p4(struct.pack("<HHiiii", 0x0100, 16, 24, 1, n[1], n[2]))
+    		elif n[0] == "ns_end":
+    			body += p4(struct.pack("<HHiiii", 0x0101, 16, 24, 1, n[1], n[2]))
+    		elif n[0] == "st":
+    			ab = b"".join(struct.pack("<iiiBBHi", a[0], a[1], a[2], 8, 0, a[3], a[4] - 0x100000000 if a[4] > 0x7FFFFFFF else a[4]) for a in n[3])
+    			body += p4(struct.pack("<HHiiiiiHHHHHH", 0x0102, 16, 36 + len(ab), 1, -1, n[1], n[2], 20, 20, len(n[3]), 0, 0, 0) + ab)
+    		else:
+    			body += p4(struct.pack("<HHiiii", 0x0103, 16, 24, -1, n[1], n[2]))
+    	b = p4(bytes(body)); return struct.pack("<HHI", 3, 8, 8 + len(b)) + b
 
 def tchunk(tid: int, vt: int, vd: int) -> bytes:
     ts = p4(struct.pack("<HHIBBIII", 0x0202, 16, 20, tid, 0, 0, 1, 0))
